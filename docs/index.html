@@ -79,6 +79,16 @@
   .bar.top { font-weight: 700; }
   .bar .pct { text-align: right; font-variant-numeric: tabular-nums; }
 
+  .advice { border-left: 6px solid var(--amber); }
+  .advice.healthy { border-left-color: var(--green); }
+  .advice h2 { font-size: 1.1rem; margin: 2px 0 4px; letter-spacing: -0.01em; }
+  .advice .about { color: var(--muted); font-size: .92rem; margin: 0 0 8px; }
+  .advice details { border-top: 1px solid var(--line); padding: 4px 0; }
+  .advice summary { font-weight: 700; cursor: pointer; padding: 8px 0; min-height: 36px; }
+  .advice ul { margin: 0 0 6px; padding-left: 1.15em; }
+  .advice li { margin: 6px 0; font-size: .95rem; }
+  .advice .safety { font-size: .82rem; margin: 8px 0 0; padding: 10px; border-radius: 10px; background: var(--amber-bg); color: var(--ink); }
+  .advice .src { font-size: .72rem; color: var(--muted); margin: 8px 0 0; }
   .meta { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
   .meta div { background: var(--grey-bg); border-radius: 10px; padding: 8px 6px; text-align: center; }
   .meta b { display: block; font-size: 1rem; font-variant-numeric: tabular-nums; }
@@ -104,6 +114,7 @@
     <div class="controls">
       <button id="btnCamera" class="btn primary" disabled>Start camera</button>
       <button id="btnFlip" class="btn" hidden>Switch camera</button>
+      <button id="btnHold" class="btn" hidden>Hold result</button>
       <label class="btn" for="fileInput" id="uploadLabel">Upload photo</label>
       <input type="file" id="fileInput" accept="image/*" hidden>
     </div>
@@ -113,6 +124,8 @@
     <div class="row"><span class="icon">🌽</span><span class="title">Waiting for an image</span></div>
     <p class="sub">Point the camera at a single maize leaf and fill most of the square.</p>
   </section>
+
+  <section id="advice" class="card advice" hidden aria-label="Control and treatment suggestions"></section>
 
   <section class="card meta" aria-label="Technical details">
     <div><b id="mLeaf">–</b><span>leaf check</span></div>
@@ -138,7 +151,7 @@
   const $ = id => document.getElementById(id);
   const el = {
     badge: $('badge'), video: $('video'), photo: $('photo'), guide: $('guide'), placeholder: $('placeholder'),
-    btnCamera: $('btnCamera'), btnFlip: $('btnFlip'), file: $('fileInput'), result: $('result'),
+    btnCamera: $('btnCamera'), btnFlip: $('btnFlip'), btnHold: $('btnHold'), advice: $('advice'), file: $('fileInput'), result: $('result'),
     mLeaf: $('mLeaf'), mMs: $('mMs'), mFps: $('mFps'), mBackend: $('mBackend'), work: $('work'),
   };
 
@@ -172,16 +185,131 @@
     row.append(h('span', 'icon', icon), h('span', 'title', title));
     el.result.append(row, ...(children || []));
   }
-  function showError(title, message) { showCard('err', '⛔', title, [h('p', 'sub', message)]); }
+  function showError(title, message) { hideAdvice(); showCard('err', '⛔', title, [h('p', 'sub', message)]); }
   function showIdle() {
+    hideAdvice();
     showCard('idle', '🌽', 'Waiting for an image',
       [h('p', 'sub', 'Point the camera at a single maize leaf and fill most of the square.')]);
     el.mLeaf.textContent = '–'; el.mMs.textContent = '–'; el.mFps.textContent = '–';
   }
 
+
+  /* ---------- control and treatment suggestions ---------- */
+  const SAFETY = 'These are general guidelines and this app can make mistakes. Before spraying anything, check with your local ' +
+    'agricultural extension officer or district agricultural office. If you do use a pesticide, use only products registered for ' +
+    'maize in your country, follow the label and wear protective clothing.';
+  const SOURCES = 'Advice summarised from CABI Plantwise farmer factsheets, CABI integrated pest management work on maize gray leaf ' +
+    'spot in East Africa, and university extension services (Ohio State, Michigan State, North Carolina State, Purdue, Wisconsin).';
+
+  const ADVICE = {
+    'Blight': {
+      about: 'Most likely northern (turcicum) leaf blight, a fungal disease that makes long, cigar-shaped gray-green or tan lesions, ' +
+             'starting on the lower leaves. It spreads on wind and rain splash and thrives in moderate temperatures with long dew periods.',
+      now: [
+        'Walk the field and check how far up the plants the disease has spread. Damage on the leaves around and above the cob, before or around flowering, matters most for yield.',
+        'If only a few lower leaves are affected late in the season, losses are usually small. Keep checking every week.',
+        'Do not spray on a guess. For many small farms a fungicide is not worth the cost. Ask your extension officer whether it makes sense for your variety and growth stage.',
+      ],
+      prevent: [
+        'After harvest, bury or remove old maize stalks and leaves. The fungus survives on them.',
+        'Rotate with non-grass crops such as beans or groundnuts for 1 to 2 seasons before planting maize on the same land again.',
+        'Plant resistant or tolerant varieties. Ask your seed seller or the extension office what is available locally.',
+        'Avoid giving more nitrogen fertilizer than recommended.',
+      ],
+      help: [
+        'Get advice quickly if lesions are on many upper leaves before or at flowering, if the disease is spreading fast, or if you are not sure what it is.',
+      ],
+    },
+    'Common Rust': {
+      about: 'A fungal disease with small brick-red to brown pustules on both sides of the leaf. It spreads on the wind and likes ' +
+             'moderate temperatures with high humidity.',
+      now: [
+        'Check every week whether the pustules are spreading to the upper leaves. A few pustules are normal, even on resistant varieties.',
+        'Common rust is usually not serious on resistant varieties, so spraying is rarely needed. Ask for advice before spraying, mainly if a susceptible variety is badly affected early in the season.',
+      ],
+      prevent: [
+        'Plant resistant varieties. This is the most cost-effective control.',
+        'Plant at the recommended time. Planting early can help the crop escape the worst of the rust.',
+        'Check your field regularly, especially in humid weather.',
+      ],
+      help: [
+        'If the pustules are very small, bright orange and cover the upper leaf surface densely, it may be southern rust, which is more aggressive. Ask an expert to confirm.',
+        'Get advice if rust covers a large part of the upper leaves before flowering.',
+      ],
+    },
+    'Gray Leaf Spot': {
+      about: 'A fungal disease with narrow, rectangular gray to tan spots that run between the leaf veins and can join up to kill ' +
+             'whole leaves. It survives on maize residue and spreads in humid weather when leaves stay wet for long.',
+      now: [
+        'Check how far up the plants it has spread. The earlier in the season it starts, the bigger the loss.',
+        'Make sure it is not maize streak virus. Streak virus gives thin yellow streaks along the veins, not gray rectangular spots.',
+        'Ask your extension officer before spraying. A fungicide is sometimes used, but it must be worth the cost.',
+      ],
+      prevent: [
+        'Rotate crops. After a bad attack, do not plant maize on the same land for at least one season. Beans, cowpeas, groundnuts, sunflower and cotton are good rotation crops.',
+        'Bury maize residues deeply soon after harvest, well before you plant the next crop.',
+        'Plant resistant or tolerant varieties. Ask your seed seller which ones suit your area.',
+        'Avoid giving more nitrogen fertilizer than recommended.',
+      ],
+      help: [
+        'Get advice if the spots reach the upper leaves early in the season or cover most of the leaf area.',
+      ],
+    },
+    'Healthy': {
+      about: 'No disease symptoms were found on this leaf. Keep it that way.',
+      now: [
+        'Keep checking a few plants every week. Look at the lower leaves first, because leaf diseases usually start there.',
+        'Check leaves from different plants. One healthy leaf does not guarantee that the whole field is healthy.',
+      ],
+      prevent: [
+        'Rotate maize with beans, groundnuts or other non-grass crops.',
+        'Plant resistant varieties and good-quality seed.',
+        'Bury or remove old maize residues after harvest.',
+        'Use balanced fertilizer and avoid overcrowding the plants.',
+      ],
+      help: [
+        'If you notice spots or pustules on any leaf, scan it again or ask your extension officer.',
+      ],
+    },
+  };
+
+  function hideAdvice() { el.advice.hidden = true; el.advice.dataset.key = ''; }
+
+  function showAdvice(label, healthy) {
+    const a = ADVICE[label];
+    if (!a) { hideAdvice(); return; }
+    // already showing this disease: leave it alone so the reader's open/closed sections do not reset every frame
+    if (!el.advice.hidden && el.advice.dataset.key === label) return;
+    el.advice.dataset.key = label;
+    el.advice.className = 'card advice' + (healthy ? ' healthy' : '');
+    el.advice.replaceChildren(
+      h('h2', '', healthy ? 'Keep your crop healthy' : 'What you can do about ' + label),
+      h('p', 'about', a.about));
+    [['What to do now', a.now], ['Prevention for next season', a.prevent], ['When to get expert help', a.help]].forEach(([title, items]) => {
+      const d = document.createElement('details');
+      d.open = true;
+      d.append(h('summary', '', title));
+      const ul = h('ul');
+      items.forEach(t => ul.append(h('li', '', t)));
+      d.append(ul);
+      el.advice.append(d);
+    });
+    el.advice.append(h('p', 'safety', SAFETY), h('p', 'src', SOURCES));
+    el.advice.hidden = false;
+  }
+
+  /* ---------- hold / resume ---------- */
+  let held = false;
+  function setHeld(v) {
+    held = v;
+    el.btnHold.textContent = v ? 'Resume live view' : 'Hold result';
+    if (stream) { if (v) el.video.pause(); else { smoother.reset(); el.video.play().catch(() => {}); } }
+  }
+
   /* ---------- rendering a decision ---------- */
   function render(d, ms) {
     el.mMs.textContent = ms.toFixed(0);
+    if (d.state !== 'maize') hideAdvice();
     if (d.state === 'error') { showError('Model error', 'The model returned an invalid result (' + d.reason + ').'); return; }
     el.mLeaf.textContent = pct(d.gate);
 
@@ -220,6 +348,7 @@
       h('p', 'sub', 'Confidence ' + pct(d.conf) + '. ' + (INFO[label] || '')),
       bars,
     ]);
+    showAdvice(label, healthy);
   }
 
   /* ---------- model ---------- */
@@ -304,6 +433,7 @@
       el.btnCamera.textContent = 'Stop camera';
       const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
       el.btnFlip.hidden = cams.length < 2;
+      held = false; el.btnHold.textContent = 'Hold result'; el.btnHold.hidden = false;
       smoother.reset(); fpsEma = 0; lastFrameAt = 0;
       running = true;
       loop();
@@ -322,6 +452,7 @@
     el.video.hidden = true; el.guide.hidden = true;
     el.btnCamera.textContent = 'Start camera';
     el.btnFlip.hidden = true;
+    held = false; el.btnHold.hidden = true;
     if (!keepResult) { el.placeholder.hidden = false; showIdle(); }
   }
 
@@ -329,7 +460,7 @@
     if (!running) return;
     const started = performance.now();
     try {
-      if (!document.hidden && el.video.readyState >= 2 && el.video.videoWidth > 0) {
+      if (!held && !document.hidden && el.video.readyState >= 2 && el.video.videoWidth > 0) {
         drawSquare(el.video, el.video.videoWidth, el.video.videoHeight);
         const { data, ms } = await infer();
         if (!running) return;                       // camera was stopped while this frame was being analysed
@@ -369,6 +500,7 @@
 
   /* ---------- events ---------- */
   el.btnCamera.addEventListener('click', () => (running ? stopCamera(false) : startCamera()));
+  el.btnHold.addEventListener('click', () => setHeld(!held));
   el.btnFlip.addEventListener('click', () => { facing = facing === 'environment' ? 'user' : 'environment'; startCamera(); });
   el.file.addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if (f) analysePhoto(f); e.target.value = ''; });
   window.addEventListener('beforeunload', () => stopCamera(true));
